@@ -1,0 +1,37 @@
+name: PR template
+
+# Called from each repo on pull_request. Checks that the description follows
+# .github/PULL_REQUEST_TEMPLATE.md: keep the headings here in step with it.
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  pr-template:
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: [self-hosted, mchub]
+    steps:
+      - name: Check the description
+        env:
+          # Untrusted text: only ever passed as a variable, never into the script.
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Without carriage returns and <!-- comments -->.
+          body=$(printf '%s\n' "$BODY" | tr -d '\r' | sed -E 's/<!--.*-->//g; /<!--/,/-->/d')
+          section() {
+            printf '%s\n' "$body" | awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on'
+          }
+          fail=0
+          error() { echo "::error::$1"; fail=1; }
+          for h in 'Hvad ændres, og hvorfor?' 'Hvordan er det testet?' 'Tjek'; do
+            if ! printf '%s\n' "$body" | grep -qxF "## $h"; then
+              error "Mangler overskriften \"## $h\""
+            elif ! section "$h" | grep -q '[^[:space:]]'; then
+              error "Intet skrevet under \"## $h\""
+            fi
+          done
+          if section Tjek | grep -qE '^[-*] \[ \]'; then
+            error 'Der er felter under "## Tjek", som ikke er krydset af'
+          fi
+          exit $fail
