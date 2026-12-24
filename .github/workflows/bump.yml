@@ -53,6 +53,16 @@ jobs:
             exit 0
           fi
           grep -q "^$KEY=" versions.env || { echo "::error::$KEY is not in versions.env"; exit 1; }
+          # Only .md files since the deployed tag: nothing to roll out. If the
+          # comparison fails, roll out as usual.
+          old=$(sed -n "s/^$KEY=sha-//p" versions.env)
+          files=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/compare/$old...$GITHUB_SHA" \
+            | grep -oE '"(previous_)?filename": *"[^"]*"') || files=
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qv '\.md"$'; then
+            echo "Skipped: only .md files changed since $old"
+            exit 0
+          fi
           git config user.name mchub-bump
           git config user.email mchub-bump@users.noreply.invalid
           # Another service may push at the same time: start over from its commit.
